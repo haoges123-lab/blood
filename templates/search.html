@@ -263,6 +263,154 @@
             0%, 60%, 100% { transform: translateY(0); opacity: 0.4; }
             30% { transform: translateY(-8px); opacity: 1; }
         }
+        /* 历史列表样式 */
+        .history-list {
+            max-height: 400px;
+            overflow-y: auto;
+        }
+        .history-item {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 15px;
+            background: white;
+            border-radius: 8px;
+            margin-bottom: 10px;
+            cursor: pointer;
+            transition: all 0.3s;
+            border-left: 4px solid #667eea;
+        }
+        .history-item:hover {
+            background: #f8f9fa;
+            transform: translateX(5px);
+        }
+        .history-item-info {
+            flex: 1;
+        }
+        .history-item-name {
+            font-weight: 600;
+            color: #333;
+            margin-bottom: 5px;
+        }
+        .history-item-meta {
+            font-size: 12px;
+            color: #888;
+        }
+        .history-item-date {
+            font-size: 14px;
+            color: #666;
+            background: #f0f0f0;
+            padding: 5px 10px;
+            border-radius: 5px;
+        }
+        .history-item abnormal {
+            border-left-color: #dc3545;
+        }
+        .no-records {
+            text-align: center;
+            padding: 40px;
+            color: #999;
+        }
+        /* 表格样式 */
+        .history-table {
+            width: 100%;
+            border-collapse: collapse;
+            background: white;
+            border-radius: 8px;
+            overflow: hidden;
+        }
+        .history-table th {
+            background: #667eea;
+            color: white;
+            padding: 12px 10px;
+            text-align: left;
+            font-weight: 500;
+            font-size: 13px;
+        }
+        .history-table td {
+            padding: 12px 10px;
+            border-bottom: 1px solid #eee;
+            font-size: 13px;
+        }
+        .history-table tr:hover {
+            background: #f8f9fa;
+        }
+        .history-table tr:last-child td {
+            border-bottom: none;
+        }
+        .btn-view {
+            background: #667eea;
+            color: white;
+            border: none;
+            padding: 6px 15px;
+            border-radius: 5px;
+            cursor: pointer;
+            font-size: 12px;
+        }
+        .btn-view:hover {
+            background: #5a6fd6;
+        }
+        .status-normal {
+            color: #28a745;
+            font-weight: 500;
+        }
+        .status-abnormal {
+            color: #dc3545;
+            font-weight: 500;
+        }
+        /* 详情弹窗样式 */
+        .detail-modal {
+            display: none;
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0,0,0,0.6);
+            z-index: 2000;
+            justify-content: center;
+            align-items: center;
+        }
+        .detail-modal.active {
+            display: flex;
+        }
+        .detail-panel {
+            background: white;
+            border-radius: 12px;
+            width: 95%;
+            max-width: 900px;
+            max-height: 90vh;
+            overflow-y: auto;
+            padding: 30px;
+        }
+        .detail-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 20px;
+            padding-bottom: 15px;
+            border-bottom: 2px solid #eee;
+        }
+        .detail-header h2 {
+            margin: 0;
+            color: #333;
+        }
+        .detail-close {
+            background: #666;
+            color: white;
+            border: none;
+            width: 36px;
+            height: 36px;
+            border-radius: 50%;
+            font-size: 20px;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+        .detail-close:hover {
+            background: #555;
+        }
     </style>
 </head>
 <body>
@@ -281,8 +429,14 @@
         </div>
 
         <div class="search-box">
-            <input type="text" id="searchInput" placeholder="请输入8位身份码" maxlength="8">
-            <button onclick="handleSearch()">搜索</button>
+            <div style="display:flex;gap:10px;margin-bottom:10px;">
+                <button onclick="loadHistoryList()" style="padding:12px 25px;background:#9b59b6;color:white;border:none;border-radius:8px;cursor:pointer;font-size:14px;font-weight:500;">📋 查看我的历史数据</button>
+            </div>
+            <div style="display:flex;align-items:center;gap:10px;">
+                <input type="text" id="searchInput" placeholder="请输入8位身份码（他人分享给您）" maxlength="8" style="flex:1;">
+                <button onclick="handleIdentitySearch()" style="background:#667eea;">身份码搜索</button>
+                <button onclick="openAssistant()" style="background:#f39c12;color:white;border:none;border-radius:8px;padding:12px 20px;cursor:pointer;">智能助手</button>
+            </div>
         </div>
 
         <div id="message" class="error" style="text-align:center;"></div>
@@ -291,87 +445,29 @@
             未找到该身份码的记录
         </div>
 
-        <div id="resultContent" class="result-panel" style="display:none;">
-            <div class="result-layout">
-                <!-- 左侧：数据列表 -->
-                <div class="result-section">
-                    <div class="section-title">用户信息</div>
-                    <div id="resultUserInfo" style="margin-bottom:20px;color:#666;padding:10px;background:#f8f9fa;border-radius:8px;"></div>
-
-                    <div class="section-title">血液检测数据</div>
-                    <div class="result-data-list">
-                        <div id="rbcItem" class="result-data-item">
-                            <span class="label">红细胞计数 (RBC)</span>
-                            <span class="value">-</span>
-                        </div>
-                        <div id="wbcItem" class="result-data-item">
-                            <span class="label">白细胞计数 (WBC)</span>
-                            <span class="value">-</span>
-                        </div>
-                        <div id="pltItem" class="result-data-item">
-                            <span class="label">血小板计数 (PLT)</span>
-                            <span class="value">-</span>
-                        </div>
-                        <div id="gluItem" class="result-data-item">
-                            <span class="label">血糖 (GLU)</span>
-                            <span class="value">-</span>
-                        </div>
-                        <div id="blItem" class="result-data-item">
-                            <span class="label">总胆固醇 (TC)</span>
-                            <span class="value">-</span>
-                        </div>
-                    </div>
-                </div>
-
-                <!-- 中间：雷达图 -->
-                <div class="result-section">
-                    <div class="section-title">指标雷达图</div>
-                    <div class="radar-container">
-                        <canvas id="radarCanvas" width="280" height="280"></canvas>
-                    </div>
-                </div>
-
-                <!-- 右侧：参考指标 -->
-                <div class="result-section">
-                    <div class="section-title">参考指标</div>
-                    <div class="reference-list">
-                        <div class="reference-item">
-                            <div class="name">红细胞 (RBC)</div>
-                            <div class="range">男: (4.0~5.5)×10¹²/L<br>女: (3.5~5.0)×10¹²/L</div>
-                        </div>
-                        <div class="reference-item">
-                            <div class="name">白细胞 (WBC)</div>
-                            <div class="range">(4.0~10.0)×10⁹/L</div>
-                        </div>
-                        <div class="reference-item">
-                            <div class="name">血小板 (PLT)</div>
-                            <div class="range">(100~300)×10⁹/L</div>
-                        </div>
-                        <div class="reference-item">
-                            <div class="name">血糖 (GLU)</div>
-                            <div class="range">3.9~6.1 mmol/L</div>
-                        </div>
-                        <div class="reference-item">
-                            <div class="name">总胆固醇 (TC)</div>
-                            <div class="range">2.8~5.9 mmol/L</div>
-                        </div>
-                    </div>
-                </div>
+        <!-- 历史记录列表 -->
+        <div id="historySection" style="margin-top:20px; display:none;">
+            <div class="section-title">历史记录列表</div>
+            <div id="historyList" class="history-list"></div>
+            <div style="margin-top:15px;">
+                <button id="historyAIBtn" class="btn-analyze" onclick="handleHistoryAIAnalyze()">
+                    历史数据分析
+                </button>
             </div>
         </div>
 
-        <!-- AI分析区域 - 始终显示 -->
-        <div id="aiSection" class="ai-analysis" style="margin-top:20px;">
-            <div class="section-title">AI 健康分析报告</div>
-            <div class="btn-row">
-                <button id="analyzeBtn" class="btn-analyze" onclick="handleAIAnalyze()">
-                    开始AI分析
-                </button>
-                <button id="assistantBtn" class="btn-assistant" onclick="openAssistant()">
-                    智能助手
-                </button>
+        <!-- 身份码搜索结果 -->
+        <div id="resultContent" class="result-panel" style="display:none;"></div>
+    </div>
+
+    <!-- 详情弹窗 -->
+    <div id="detailModal" class="detail-modal">
+        <div class="detail-panel" id="detailContent">
+            <div class="detail-header" style="position:relative;">
+                <h2 style="margin:0;">血液检测详情</h2>
+                <button class="detail-close" onclick="closeDetailModal()" style="position:absolute;right:0;top:50%;transform:translateY(-50%);">×</button>
             </div>
-            <div id="aiContent" class="ai-content" style="margin-top:15px;display:none;"></div>
+            <div id="detailBody"></div>
         </div>
     </div>
 
@@ -417,25 +513,43 @@
                 document.getElementById('userDisplay').textContent =
                     `${user.name} (${user.gender === 'male' ? '男' : '女'}, ${user.age}岁)`;
             }
+            // 初始时不自动加载，让用户自己搜索
         };
 
         document.getElementById('searchInput').addEventListener('keypress', function(e) {
             if (e.key === 'Enter') {
                 e.preventDefault();
-                handleSearch();
+                handleIdentitySearch();
             }
         });
 
-        async function handleSearch() {
+        // 加载历史记录列表
+        async function loadHistoryList() {
+            showLoading('加载中...');
+            try {
+                const records = await fetch('/api/records', {
+                    credentials: 'include'
+                }).then(res => res.json());
+
+                hideLoading();
+                document.getElementById('historySection').style.display = 'block';
+                renderHistoryList(records, true); // 传入true表示显示AI分析按钮
+            } catch (e) {
+                hideLoading();
+                console.error('加载历史记录失败:', e);
+            }
+        }
+
+        // 身份码搜索
+        async function handleIdentitySearch() {
             const identityCode = document.getElementById('searchInput').value.trim().toUpperCase();
             const msgEl = document.getElementById('message');
             msgEl.textContent = '';
             msgEl.className = 'error';
             msgEl.style.display = 'none';
 
-            if (!identityCode || identityCode.length !== 8) {
-                msgEl.textContent = '请输入正确的8位身份码';
-                msgEl.style.display = 'block';
+            if (!identityCode) {
+                document.getElementById('historySection').style.display = 'none';
                 return;
             }
 
@@ -450,11 +564,10 @@
 
                 if (result.success) {
                     currentRecord = result;
-                    displaySearchResult(result);
+                    document.getElementById('historySection').style.display = 'none';
+                    showDetailModal(result, true); // true表示显示AI分析
                 } else {
                     document.getElementById('notFound').style.display = 'block';
-                    document.getElementById('resultContent').style.display = 'none';
-                    document.getElementById('aiSection').style.display = 'none';
                 }
             } catch (e) {
                 hideLoading();
@@ -463,54 +576,212 @@
             }
         }
 
-        function displaySearchResult(result) {
-            document.getElementById('notFound').style.display = 'none';
-            document.getElementById('resultContent').style.display = 'block';
+        // 渲染历史记录列表（表格形式）
+        function renderHistoryList(records, showAI = false) {
+            const container = document.getElementById('historyList');
 
+            if (!records || records.length === 0) {
+                container.innerHTML = '<div class="no-records">暂无历史记录</div>';
+                return;
+            }
+
+            let html = `
+                <table class="history-table">
+                    <thead>
+                        <tr>
+                            <th>姓名</th>
+                            <th>身份码</th>
+                            <th>RBC</th>
+                            <th>WBC</th>
+                            <th>PLT</th>
+                            <th>血糖</th>
+                            <th>血脂</th>
+                            <th>状态</th>
+                            <th>日期</th>
+                            <th>操作</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+            `;
+
+            records.forEach(record => {
+                html += `
+                    <tr>
+                        <td>${record.user_name || '未知'}</td>
+                        <td>${record.identity_code}</td>
+                        <td>${parseFloat(record.rbc).toFixed(2)}</td>
+                        <td>${parseFloat(record.wbc).toFixed(2)}</td>
+                        <td>${parseFloat(record.plt).toFixed(2)}</td>
+                        <td>${parseFloat(record.glu).toFixed(2)}</td>
+                        <td>${parseFloat(record.bl).toFixed(2)}</td>
+                        <td class="${record.is_abnormal ? 'status-abnormal' : 'status-normal'}">
+                            ${record.is_abnormal ? '异常' : '正常'}
+                        </td>
+                        <td>${record.created_at || ''}</td>
+                        <td>
+                            <button class="btn-view" onclick="openRecordDetail(${record.id}, true)">查看</button>
+                        </td>
+                    </tr>
+                `;
+            });
+
+            html += `
+                    </tbody>
+                </table>
+            `;
+
+            container.innerHTML = html;
+        }
+
+        // 从列表打开AI分析
+        async function openAIFromList(recordId) {
+            showLoading('AI分析中...');
+            try {
+                const result = await fetch(`/api/records/${recordId}`, {
+                    credentials: 'include'
+                }).then(res => res.json());
+
+                if (result.success) {
+                    const record = result.record;
+                    const aiResult = await fetch('/api/ai-analyze', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        credentials: 'include',
+                        body: JSON.stringify({ identity_code: record.identity_code })
+                    }).then(res => res.json());
+
+                    hideLoading();
+
+                    if (aiResult.success) {
+                        showAIResultModal(record, aiResult.analysis);
+                    } else {
+                        alert('AI分析失败: ' + aiResult.message);
+                    }
+                }
+            } catch (e) {
+                hideLoading();
+                alert('AI分析请求失败');
+            }
+        }
+
+        // 显示AI分析结果弹窗
+        function showAIResultModal(record, analysis) {
+            const body = document.getElementById('detailBody');
+            body.innerHTML = `
+                <div class="user-info-box" style="background:#f8f9fa;padding:15px;border-radius:8px;margin-bottom:20px;color:#666;">
+                    <strong>姓名:</strong> ${record.user_name || '未知'} &nbsp;&nbsp;
+                    <strong>性别:</strong> ${record.user_gender === 'male' ? '男' : '女'} &nbsp;&nbsp;
+                    <strong>年龄:</strong> ${record.user_age || '未知'} &nbsp;&nbsp;
+                    <strong>上传时间:</strong> ${record.created_at}
+                </div>
+                <div class="ai-content" style="display:block;background:#f8f9fa;padding:20px;border-radius:10px;line-height:1.9;white-space:pre-wrap;">${analysis}</div>
+            `;
+            document.getElementById('detailModal').classList.add('active');
+        }
+
+        // 打开详情弹窗
+        function openRecordDetail(recordId, showAI = false) {
+            showLoading('加载中...');
+            fetch(`/api/records/${recordId}`, { credentials: 'include' })
+                .then(res => res.json())
+                .then(result => {
+                    hideLoading();
+                    if (result.success) {
+                        showDetailModal(result, showAI);
+                    } else {
+                        alert('加载失败: ' + (result.message || '未知错误'));
+                    }
+                })
+                .catch(e => {
+                    hideLoading();
+                    alert('加载失败');
+                });
+        }
+
+        function showDetailModal(result, showAI = false) {
             const data = result.record;
             const ref = result.reference;
             const gender = data.user_gender || 'male';
 
-            // 用户信息
-            document.getElementById('resultUserInfo').innerHTML =
-                `<strong>姓名:</strong> ${data.user_name || '未知'} &nbsp;&nbsp;
-                 <strong>性别:</strong> ${gender === 'male' ? '男' : '女'} &nbsp;&nbsp;
-                 <strong>年龄:</strong> ${data.user_age || '未知'}&nbsp;&nbsp;
-                 <strong>上传时间:</strong> ${data.created_at}`;
+            let aiSection = '';
+            if (showAI) {
+                aiSection = `
+                    <div class="ai-section" style="margin-top:20px;padding-top:20px;border-top:2px solid #eee;">
+                        <div class="section-title">AI 健康分析报告</div>
+                        <button id="modalAnalyzeBtn" class="btn-analyze" onclick="handleModalAIAnalyze('${data.identity_code}')">
+                            开始AI分析
+                        </button>
+                        <div id="modalAiContent" class="ai-content" style="margin-top:15px;display:none;"></div>
+                    </div>
+                `;
+            }
 
-            // 数据项
-            displayDataItem('rbc', data.rbc, ref.rbc, '×10¹²/L');
-            displayDataItem('wbc', data.wbc, ref.wbc, '×10⁹/L');
-            displayDataItem('plt', data.plt, ref.plt, '×10⁹/L');
-            displayDataItem('glu', data.glu, ref.glu, 'mmol/L');
-            displayDataItem('bl', data.bl, ref.bl, 'mmol/L');
+            const body = document.getElementById('detailBody');
+            body.innerHTML = `
+                <div class="user-info-box" style="background:#f8f9fa;padding:15px;border-radius:8px;margin-bottom:20px;color:#666;">
+                    <strong>姓名:</strong> ${data.user_name || '未知'} &nbsp;&nbsp;
+                    <strong>性别:</strong> ${gender === 'male' ? '男' : '女'} &nbsp;&nbsp;
+                    <strong>年龄:</strong> ${data.user_age || '未知'} &nbsp;&nbsp;
+                    <strong>上传时间:</strong> ${data.created_at}
+                </div>
 
-            // 更新雷达图
-            updateRadarChart(data, ref, gender);
+                <div class="result-layout" style="display:grid;grid-template-columns:1fr 1fr 220px;gap:20px;">
+                    <div class="result-section">
+                        <div class="section-title">血液检测数据</div>
+                        ${createDataItem('rbc', '红细胞计数 (RBC)', data.rbc, ref.rbc, '×10¹²/L')}
+                        ${createDataItem('wbc', '白细胞计数 (WBC)', data.wbc, ref.wbc, '×10⁹/L')}
+                        ${createDataItem('plt', '血小板计数 (PLT)', data.plt, ref.plt, '×10⁹/L')}
+                        ${createDataItem('glu', '血糖 (GLU)', data.glu, ref.glu, 'mmol/L')}
+                        ${createDataItem('bl', '总胆固醇 (TC)', data.bl, ref.bl, 'mmol/L')}
+                    </div>
 
-            // 清空AI分析
-            document.getElementById('aiContent').style.display = 'none';
-            document.getElementById('aiContent').textContent = '';
-            document.getElementById('analyzeBtn').disabled = false;
-            document.getElementById('analyzeBtn').innerHTML = '开始AI分析';
+                    <div class="result-section">
+                        <div class="section-title">指标雷达图</div>
+                        <div class="radar-container">
+                            <canvas id="detailRadarCanvas" width="260" height="260"></canvas>
+                        </div>
+                    </div>
+
+                    <div class="result-section">
+                        <div class="section-title">参考指标</div>
+                        <div class="reference-item">
+                            <div class="name">红细胞 (RBC)</div>
+                            <div class="range">男: (4.0~5.5)×10¹²/L<br>女: (3.5~5.0)×10¹²/L</div>
+                        </div>
+                        <div class="reference-item">
+                            <div class="name">白细胞 (WBC)</div>
+                            <div class="range">(4.0~10.0)×10⁹/L</div>
+                        </div>
+                        <div class="reference-item">
+                            <div class="name">血小板 (PLT)</div>
+                            <div class="range">(100~300)×10⁹/L</div>
+                        </div>
+                        <div class="reference-item">
+                            <div class="name">血糖 (GLU)</div>
+                            <div class="range">80~120 mmol/L</div>
+                        </div>
+                        <div class="reference-item">
+                            <div class="name">总胆固醇 (TC)</div>
+                            <div class="range">100~250 mmol/L</div>
+                        </div>
+                    </div>
+                </div>
+
+                ${aiSection}
+            `;
+
+            document.getElementById('detailModal').classList.add('active');
+
+            // 绘制雷达图
+            setTimeout(() => drawDetailRadarChart(data, ref, gender), 100);
         }
 
-        function displayDataItem(key, value, range, unit) {
-            const el = document.getElementById(`${key}Item`);
-            const valueEl = el.querySelector('.value');
-
-            valueEl.textContent = `${parseFloat(value).toFixed(2)} ${unit}`;
-
-            const isAbnormal = value < range[0] || value > range[1];
-            el.className = `result-data-item ${isAbnormal ? 'abnormal' : 'normal'}`;
-        }
-
-        function updateRadarChart(data, ref, gender) {
-            const canvas = document.getElementById('radarCanvas');
+        function drawDetailRadarChart(data, ref, gender) {
+            const canvas = document.getElementById('detailRadarCanvas');
+            if (!canvas) return;
             const ctx = canvas.getContext('2d');
             const labels = ['红细胞', '白细胞', '血小板', '血糖', '总胆固醇'];
 
-            // 计算归一化值
             const maxValues = [6, 15, 10, 10, 7];
             const rawValues = [data.rbc, data.wbc, data.plt / 30, data.glu, data.bl];
             const values = rawValues.map((v, i) => Math.min(v / maxValues[i], 1));
@@ -519,9 +790,8 @@
 
             const centerX = canvas.width / 2;
             const centerY = canvas.height / 2;
-            const radius = Math.min(centerX, centerY) - 50;
+            const radius = Math.min(centerX, centerY) - 40;
 
-            // 绘制背景五边形
             ctx.strokeStyle = '#e0e0e0';
             ctx.lineWidth = 1;
             for (let i = 1; i <= 5; i++) {
@@ -538,7 +808,6 @@
                 ctx.stroke();
             }
 
-            // 绘制轴线
             ctx.strokeStyle = '#ccc';
             for (let i = 0; i < 5; i++) {
                 const angle = (Math.PI * 2 * i / 5) - Math.PI / 2;
@@ -548,19 +817,17 @@
                 ctx.stroke();
             }
 
-            // 绘制标签
             ctx.fillStyle = '#333';
-            ctx.font = '12px Microsoft YaHei';
+            ctx.font = '11px Microsoft YaHei';
             ctx.textAlign = 'center';
             ctx.textBaseline = 'middle';
             for (let i = 0; i < 5; i++) {
                 const angle = (Math.PI * 2 * i / 5) - Math.PI / 2;
-                const x = centerX + (radius + 25) * Math.cos(angle);
-                const y = centerY + (radius + 25) * Math.sin(angle);
+                const x = centerX + (radius + 22) * Math.cos(angle);
+                const y = centerY + (radius + 22) * Math.sin(angle);
                 ctx.fillText(labels[i], x, y);
             }
 
-            // 绘制数据区域
             ctx.fillStyle = 'rgba(102, 126, 234, 0.25)';
             ctx.strokeStyle = '#667eea';
             ctx.lineWidth = 2;
@@ -576,7 +843,6 @@
             ctx.fill();
             ctx.stroke();
 
-            // 绘制数据点
             ctx.fillStyle = '#667eea';
             for (let i = 0; i < 5; i++) {
                 const angle = (Math.PI * 2 * i / 5) - Math.PI / 2;
@@ -588,39 +854,353 @@
             }
         }
 
-        async function handleAIAnalyze() {
-            if (!currentRecord) {
-                return;
-            }
+        function closeDetailModal() {
+            document.getElementById('detailModal').classList.remove('active');
+        }
 
-            const analyzeBtn = document.getElementById('analyzeBtn');
-            const aiContent = document.getElementById('aiContent');
-            const identityCode = document.getElementById('searchInput').value.trim().toUpperCase();
+        let currentAnalysisRecord = null; // 当前AI分析的记录数据
+        let currentAnalysisResult = null; // 当前AI分析结果
+
+        async function handleModalAIAnalyze(identityCode) {
+            const analyzeBtn = document.getElementById('modalAnalyzeBtn');
+            const aiContent = document.getElementById('modalAiContent');
 
             analyzeBtn.disabled = true;
-            analyzeBtn.innerHTML = '<span class="analyzing"></span>AI分析中...';
+            analyzeBtn.innerHTML = '<span class="analyzing"></span>分析中...';
             aiContent.style.display = 'block';
-            aiContent.textContent = '正在分析您的血液检测数据，请稍候...';
+            aiContent.textContent = '';
+            currentAnalysisResult = '';
 
             try {
-                const result = await fetch('/api/ai-analyze', {
+                // 获取当前记录数据用于下载
+                const recordResult = await fetch(`/api/record/${identityCode}`, {
+                    credentials: 'include'
+                }).then(res => res.json());
+                if (recordResult.success) {
+                    currentAnalysisRecord = recordResult.record;
+                }
+
+                // 流式请求
+                const response = await fetch('/api/ai-analyze-stream', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     credentials: 'include',
                     body: JSON.stringify({ identity_code: identityCode })
-                }).then(res => res.json());
+                });
 
-                if (result.success) {
-                    aiContent.textContent = result.analysis;
-                } else {
-                    aiContent.textContent = '分析失败: ' + result.message;
+                const reader = response.body.getReader();
+                const decoder = new TextDecoder();
+
+                while (true) {
+                    const { done, value } = await reader.read();
+                    if (done) break;
+
+                    const chunk = decoder.decode(value);
+                    const lines = chunk.split('\n');
+
+                    for (const line of lines) {
+                        if (line.startsWith('data: ')) {
+                            try {
+                                const data = JSON.parse(line.slice(6));
+                                if (data.content) {
+                                    currentAnalysisResult += data.content;
+                                    aiContent.textContent = currentAnalysisResult;
+                                    // 滚动到底部
+                                    aiContent.scrollTop = aiContent.scrollHeight;
+                                } else if (data.done) {
+                                    break;
+                                } else if (data.error) {
+                                    aiContent.textContent = '分析失败: ' + data.error;
+                                }
+                            } catch (e) {
+                                // 忽略解析错误
+                            }
+                        }
+                    }
                 }
+
+                // 添加下载按钮
+                if (currentAnalysisResult) {
+                    const downloadBtn = document.createElement('button');
+                    downloadBtn.innerHTML = '下载Word报告';
+                    downloadBtn.style.cssText = 'margin-left:10px;background:#28a745;color:white;border:none;padding:8px 20px;border-radius:8px;cursor:pointer;font-size:14px;';
+                    downloadBtn.onclick = downloadSingleAIReport;
+                    analyzeBtn.parentNode.insertBefore(downloadBtn, analyzeBtn.nextSibling);
+                }
+
             } catch (e) {
-                aiContent.textContent = '分析请求失败';
+                aiContent.textContent = '分析请求失败: ' + e.message;
             }
 
             analyzeBtn.disabled = false;
             analyzeBtn.innerHTML = '重新分析';
+        }
+
+        // 下载单条记录AI报告为Word文档
+        function downloadSingleAIReport() {
+            if (!currentAnalysisRecord || !currentAnalysisResult) {
+                alert('没有可下载的报告');
+                return;
+            }
+
+            const record = currentAnalysisRecord;
+            const htmlContent = `
+<!DOCTYPE html>
+<html xmlns:o="urn:schemas-microsoft-com:office:office"
+xmlns:w="urn:schemas-microsoft-com:office:word"
+xmlns="http://www.w3.org/TR/REC-html40">
+<head>
+<meta charset="utf-8">
+<title>血液检测分析报告</title>
+<style>
+body { font-family: 'Microsoft YaHei', SimSun, sans-serif; line-height: 1.8; }
+h1 { text-align: center; color: #333; }
+table { width: 100%; border-collapse: collapse; margin: 20px 0; }
+th, td { border: 1px solid #ddd; padding: 10px; text-align: left; }
+th { background: #f5f5f5; }
+.abnormal { color: red; }
+.normal { color: green; }
+</style>
+</head>
+<body>
+<h1>血液检测分析报告</h1>
+<p style="text-align:center;color:#666;">生成时间: ${new Date().toLocaleString()}</p>
+<hr>
+<table>
+<tr><th>姓名</th><td>${record.user_name || '未知'}</td></tr>
+<tr><th>性别</th><td>${record.user_gender === 'male' ? '男' : '女'}</td></tr>
+<tr><th>年龄</th><td>${record.user_age || '未知'}</td></tr>
+<tr><th>身份码</th><td>${record.identity_code}</td></tr>
+<tr><th>日期</th><td>${record.created_at || ''}</td></tr>
+</table>
+
+<h2>检测数据</h2>
+<table>
+<tr><th>项目</th><th>数值</th><th>参考范围</th></tr>
+<tr><td>红细胞 (RBC)</td><td>${parseFloat(record.rbc).toFixed(2)} ×10¹²/L</td><td>男: 4.0~5.5 / 女: 3.5~5.0</td></tr>
+<tr><td>白细胞 (WBC)</td><td>${parseFloat(record.wbc).toFixed(2)} ×10⁹/L</td><td>4.0~10.0</td></tr>
+<tr><td>血小板 (PLT)</td><td>${parseFloat(record.plt).toFixed(2)} ×10⁹/L</td><td>100~300</td></tr>
+<tr><td>血糖 (GLU)</td><td>${parseFloat(record.glu).toFixed(2)} mmol/L</td><td>80~120</td></tr>
+<tr><td>血脂 (BL)</td><td>${parseFloat(record.bl).toFixed(2)} mmol/L</td><td>100~250</td></tr>
+</table>
+
+<h2>AI健康分析</h2>
+<div style="white-space:pre-wrap;padding:15px;border:1px solid #ddd;border-radius:8px;">${currentAnalysisResult.replace(/</g, '&lt;').replace(/>/g, '&gt;')}</div>
+</body>
+</html>`;
+
+            const blob = new Blob([htmlContent], { type: 'application/msword' });
+            const url = URL.createObjectURL(blob);
+            const link = document.createElement('a');
+            link.href = url;
+            link.download = `血液检测报告_${record.identity_code}.doc`;
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+            URL.revokeObjectURL(url);
+        }
+
+        // 身份码搜索（回车触发）
+        document.getElementById('searchInput').addEventListener('keypress', function(e) {
+            if (e.key === 'Enter') {
+                e.preventDefault();
+                handleIdentitySearch();
+            }
+        });
+
+        function createDataItem(key, label, value, range, unit) {
+            const isAbnormal = value < range[0] || value > range[1];
+            return `
+                <div class="result-data-item ${isAbnormal ? 'abnormal' : 'normal'}">
+                    <span class="label">${label}</span>
+                    <span class="value">${parseFloat(value).toFixed(2)} ${unit}</span>
+                </div>
+            `;
+        }
+
+        // ==================== 历史数据AI分析 ====================
+        let currentHistoryRecords = []; // 保存当前列表中的记录
+        let currentAIResult = null; // 保存当前AI分析结果
+
+        // 历史数据分析
+        async function handleHistoryAIAnalyze() {
+            const historyBtn = document.getElementById('historyAIBtn');
+            if (!historyBtn) return;
+
+            showLoading('AI分析中...');
+            historyBtn.disabled = true;
+            historyBtn.innerHTML = '<span class="analyzing"></span>分析中...';
+
+            try {
+                // 获取当前列表中的所有记录
+                const records = await fetch('/api/records', {
+                    credentials: 'include'
+                }).then(res => res.json());
+
+                if (!records || records.length === 0) {
+                    hideLoading();
+                    historyBtn.disabled = false;
+                    historyBtn.innerHTML = '历史数据分析';
+                    alert('没有可分析的记录');
+                    return;
+                }
+
+                currentHistoryRecords = records;
+
+                // 构建综合分析数据
+                let dataSummary = '';
+                records.forEach((record, index) => {
+                    dataSummary += `【记录${index + 1}】日期:${record.created_at || '未知'} | RBC:${record.rbc} | WBC:${record.wbc} | PLT:${record.plt} | GLU:${record.glu} | BL:${record.bl} | 状态:${record.is_abnormal ? '异常' : '正常'}\n`;
+                });
+
+                // 先显示弹窗
+                showStreamingAIReportModal();
+
+                // 使用医疗助手API进行综合分析（流式）
+                const response = await fetch('/api/medical-assistant-stream', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    credentials: 'include',
+                    body: JSON.stringify({
+                        question: `请分析以下血液检测历史数据，给出综合健康评估和建议：\n\n${dataSummary}`,
+                        history: []
+                    })
+                });
+
+                const reader = response.body.getReader();
+                const decoder = new TextDecoder();
+                currentAIResult = '';
+
+                while (true) {
+                    const { done, value } = await reader.read();
+                    if (done) break;
+
+                    const chunk = decoder.decode(value);
+                    const lines = chunk.split('\n');
+
+                    for (const line of lines) {
+                        if (line.startsWith('data: ')) {
+                            try {
+                                const data = JSON.parse(line.slice(6));
+                                if (data.content) {
+                                    currentAIResult += data.content;
+                                    updateStreamingAIReport(currentAIResult);
+                                } else if (data.error) {
+                                    updateStreamingAIReport('分析失败: ' + data.error);
+                                }
+                            } catch (e) {
+                                // 忽略解析错误
+                            }
+                        }
+                    }
+                }
+
+                hideLoading();
+                historyBtn.disabled = false;
+                historyBtn.innerHTML = '历史数据分析';
+
+            } catch (e) {
+                hideLoading();
+                historyBtn.disabled = false;
+                historyBtn.innerHTML = '历史数据分析';
+                alert('分析失败: ' + e.message);
+            }
+        }
+
+        // 显示流式AI报告弹窗
+        function showStreamingAIReportModal() {
+            const body = document.getElementById('detailBody');
+            body.innerHTML = `
+                <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:15px;position:relative;">
+                    <h3 style="margin:0;">AI健康分析报告</h3>
+                    <button onclick="closeDetailModal()" style="background:#666;color:white;border:none;width:32px;height:32px;border-radius:50%;font-size:18px;cursor:pointer;display:flex;align-items:center;justify-content:center;">×</button>
+                </div>
+                <div id="streamingAIContent" class="ai-content" style="display:block;background:#f8f9fa;padding:20px;border-radius:10px;line-height:1.8;white-space:pre-wrap;max-height:60vh;overflow-y:auto;"><span class="analyzing"></span> AI分析中...</div>
+                <div style="margin-top:15px;display:none;" id="downloadReportBtn">
+                    <button onclick="downloadAIReport()" style="background:#28a745;color:white;border:none;padding:10px 20px;border-radius:8px;cursor:pointer;font-size:14px;">下载Word报告</button>
+                </div>
+            `;
+            document.getElementById('detailModal').classList.add('active');
+        }
+
+        // 更新流式AI报告内容
+        function updateStreamingAIReport(content) {
+            const contentEl = document.getElementById('streamingAIContent');
+            const downloadBtn = document.getElementById('downloadReportBtn');
+            if (contentEl) {
+                contentEl.textContent = content;
+                contentEl.scrollTop = contentEl.scrollHeight;
+            }
+            if (content && downloadBtn) {
+                downloadBtn.style.display = 'block';
+            }
+        }
+        function showAIReportModal(content, showDownload = false) {
+            const body = document.getElementById('detailBody');
+            let downloadBtn = '';
+            if (showDownload && currentAIResult) {
+                downloadBtn = `<button class="btn-download" onclick="downloadAIReport()" style="margin-left:10px;background:#28a745;color:white;border:none;padding:8px 20px;border-radius:8px;cursor:pointer;font-size:14px;">下载Word报告</button>`;
+            }
+
+            body.innerHTML = `
+                <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:15px;position:relative;">
+                    <h3 style="margin:0;">AI健康分析报告</h3>
+                    <div style="display:flex;align-items:center;gap:10px;">
+                        ${downloadBtn}
+                        <button onclick="closeDetailModal()" style="background:#666;color:white;border:none;width:32px;height:32px;border-radius:50%;font-size:18px;cursor:pointer;display:flex;align-items:center;justify-content:center;">×</button>
+                    </div>
+                </div>
+                <div class="ai-content" style="display:block;background:#f8f9fa;padding:20px;border-radius:10px;line-height:1.8;white-space:pre-wrap;max-height:60vh;overflow-y:auto;">${escapeHtml(content)}</div>
+            `;
+            document.getElementById('detailModal').classList.add('active');
+        }
+
+        // 下载AI报告为Word文档
+        function downloadAIReport() {
+            if (!currentAIResult) {
+                alert('没有可下载的报告');
+                return;
+            }
+
+            // 创建HTML内容用于Word - 只包含AI分析报告
+            const htmlContent = `
+<!DOCTYPE html>
+<html xmlns:o="urn:schemas-microsoft-com:office:office"
+xmlns:w="urn:schemas-microsoft-com:office:word"
+xmlns="http://www.w3.org/TR/REC-html40">
+<head>
+<meta charset="utf-8">
+<title>血液检测AI分析报告</title>
+<style>
+body { font-family: 'Microsoft YaHei', SimSun, sans-serif; line-height: 1.8; }
+h1 { text-align: center; color: #333; }
+.content { white-space: pre-wrap; padding: 20px; }
+</style>
+</head>
+<body>
+<h1>血液检测AI综合分析报告</h1>
+<p style="text-align:center;color:#666;">生成时间: ${new Date().toLocaleString()}</p>
+<hr>
+<div class="content">${currentAIResult.replace(/</g, '&lt;').replace(/>/g, '&gt;')}</div>
+</body>
+</html>`;
+
+            // 创建Blob并下载
+            const blob = new Blob([htmlContent], { type: 'application/msword' });
+            const url = URL.createObjectURL(blob);
+            const link = document.createElement('a');
+            link.href = url;
+            link.download = `血液检测报告_${new Date().toLocaleDateString().replace(/\//g, '-')}.doc`;
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+            URL.revokeObjectURL(url);
+        }
+
+        function escapeHtml(text) {
+            const div = document.createElement('div');
+            div.textContent = text;
+            return div.innerHTML;
         }
 
         // ==================== 智能助手功能 ====================
@@ -670,6 +1250,7 @@
             `;
             chatMessages.appendChild(div);
             scrollToBottom();
+            return div;
         }
 
         function removeTypingIndicator() {
@@ -699,33 +1280,60 @@
             chatHistory.push({ role: 'user', content: text });
 
             isAiTyping = true;
-            addTypingIndicator();
+            const aiMsgDiv = addTypingIndicator();
 
             try {
-                const result = await fetch('/api/medical-assistant', {
+                const response = await fetch('/api/medical-assistant-stream', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     credentials: 'include',
                     body: JSON.stringify({
                         question: text,
-                        history: chatHistory.slice(-10) // 只传最近10条对话
+                        history: chatHistory.slice(-10, -1) // 只传历史，不含刚加入的用户消息
                     })
-                }).then(res => res.json());
+                });
 
-                removeTypingIndicator();
+                const reader = response.body.getReader();
+                const decoder = new TextDecoder();
+                let aiContent = '';
 
-                if (result.success) {
-                    addAiMessage(result.answer);
-                    chatHistory.push({ role: 'assistant', content: result.answer });
-                } else {
-                    addAiMessage('抱歉，服务出现问题，请稍后再试。');
+                // 替换typing indicator为实际内容
+                aiMsgDiv.innerHTML = '<div class="message-bubble"></div>';
+                const bubble = aiMsgDiv.querySelector('.message-bubble');
+
+                while (true) {
+                    const { done, value } = await reader.read();
+                    if (done) break;
+
+                    const chunk = decoder.decode(value);
+                    const lines = chunk.split('\n');
+
+                    for (const line of lines) {
+                        if (line.startsWith('data: ')) {
+                            try {
+                                const data = JSON.parse(line.slice(6));
+                                if (data.content) {
+                                    aiContent += data.content;
+                                    bubble.textContent = aiContent;
+                                    scrollToBottom();
+                                } else if (data.error) {
+                                    bubble.textContent = '抱歉，服务出现问题，请稍后再试。';
+                                }
+                            } catch (e) {
+                                // 忽略解析错误
+                            }
+                        }
+                    }
                 }
+
+                chatHistory.push({ role: 'assistant', content: aiContent });
+
             } catch (e) {
-                removeTypingIndicator();
-                addAiMessage('网络错误，请检查网络连接后重试。');
+                aiMsgDiv.innerHTML = '<div class="message-bubble">网络错误，请检查网络连接后重试。</div>';
             }
 
             isAiTyping = false;
+            scrollToBottom();
         }
 
         async function sendQuickQuestion(question) {

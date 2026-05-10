@@ -96,8 +96,30 @@ def send_command(cmd, value):
 
 
 def check_device_online():
-    result = send_command("shangc", True)
-    return result.get("code") == 0
+    token = create_token()
+    url = f"{API_URL}/device/info"
+
+    try:
+        response = requests.get(
+            url,
+            params={"product_id": PRODUCT_ID, "device_name": DEVICE_NAME},
+            headers={"authorization": token},
+            timeout=10,
+        )
+
+        print(f"[设备状态] 完整响应: {response.text}")
+        if response.status_code == 200:
+            data = response.json()
+            if data.get("code") == 0 and data.get("data"):
+                online_val = data["data"].get("online")
+                print(f"[设备状态] online字段值: {online_val}, 类型: {type(online_val)}")
+                return online_val in (True, 1, "true", "1")
+            else:
+                print(f"[设备状态] data为空或code不为0: {data}")
+    except Exception as e:
+        print(f"查询设备在线状态失败: {e}")
+
+    return False
 
 
 def query_device_property():

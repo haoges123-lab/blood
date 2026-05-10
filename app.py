@@ -42,8 +42,17 @@ def create_token():
     return token
 
 
+# 指令下发序号，每次下发+1
+_cmd_id = 0
+
+def next_cmd_id():
+    global _cmd_id
+    _cmd_id = (_cmd_id % 999999999) + 1
+    return str(_cmd_id)
+
+
 def send_command(cmd, value):
-    """向设备下发指令"""
+    """向设备下发指令（物模型属性设置 thingmodel/set-device-property）"""
     token = create_token()
     url = f"{API_URL}/thingmodel/set-device-property"
 
@@ -53,6 +62,9 @@ def send_command(cmd, value):
         "params": {cmd: value},
     }
 
+    print(f"[DEBUG] 指令下发 URL: {url}")
+    print(f"[DEBUG] 指令下发 Payload: {payload}")
+
     try:
         response = requests.post(
             url,
@@ -61,32 +73,59 @@ def send_command(cmd, value):
             timeout=10,
         )
         result = response.json()
-        print(f"指令响应: {cmd}={value}")
-        print(f"完整响应: {result}")
+        print(f"[DEBUG] 指令响应: {result}")
         return result
     except Exception as e:
-        print(f"指令下发失败: {e}")
-        return {"code": -1}
+        print(f"[ERROR] 指令下发失败: {e}")
+        return {"code": -1, "msg": str(e)}
 
 
 def check_device_online():
-    """检查设备是否在线 - 通过查询设备属性判断"""
+    """检查设备是否在线 - 通过查询设备状态历史判断"""
     token = create_token()
-    url = f"{API_URL}/thingmodel/query-device-property"
+    url = f"{API_URL}/device/status-history"
 
+    # 查询最近24小时的状态变更记录
+    now = int(time.time() * 1000)
+    start_time = now - 24 * 60 * 60 * 1000  # 24小时前
+    end_time = now
+
+    print(f"[设备状态查询] start_time={start_time}, end_time={end_time}")
     try:
+        req_params = {
+            "product_id": PRODUCT_ID,
+            "device_name": DEVICE_NAME,
+            "start_time": start_time,
+            "end_time": end_time,
+            "limit": 1
+        }
+        print(f"[设备状态查询] 完整URL: {url}?product_id={PRODUCT_ID}&device_name={DEVICE_NAME}&start_time={start_time}&end_time={end_time}")
         response = requests.get(
             url,
-            params={"product_id": PRODUCT_ID, "device_name": DEVICE_NAME},
+            params={
+                "product_id": PRODUCT_ID,
+                "device_name": DEVICE_NAME,
+                "start_time": start_time,
+                "end_time": end_time,
+                "limit": 1
+            },
             headers={"authorization": token},
             timeout=10,
         )
+        print(f"[设备状态查询] 响应状态码: {response.status_code}")
+        print(f"[设备状态查询] 响应内容: {response.text[:200]}")
         if response.status_code == 200:
             data = response.json()
-            if data.get("code") == 0 and data.get("data"):
-                return True
-    except:
-        pass
+            print(f"[设备状态查询] code={data.get('code')}, list={data.get('data', {}).get('list')}")
+            if data.get("code") == 0 and data.get("data", {}).get("list"):
+                status_list = data["data"]["list"]
+                latest_status = status_list[0].get("status")
+                print(f"[设备状态查询] 最新状态: status={latest_status}")
+                return latest_status == 1
+            else:
+                print(f"[设备状态查询] 无状态列表或code非0")
+    except Exception as e:
+        print(f"[设备状态查询] 异常: {e}")
     return False
 
 
@@ -158,8 +197,8 @@ def get_blood_reference(gender):
         'rbc': rbc_range,
         'wbc': (4.0, 10.0),
         'plt': (100, 300),
-        'glu': (3.9, 6.1),
-        'bl': (2.8, 5.9)
+        'glu': (80, 120),
+        'bl': (100, 250)
     }
 
 
@@ -190,8 +229,8 @@ def build_ai_prompt(record, gender):
 - RBC: 男性(4.0-5.5)×10¹²/L, 女性(3.5-5.0)×10¹²/L
 - WBC: (4.0-10.0)×10⁹/L
 - PLT: (100-300)×10⁹/L
-- GLU: 3.9-6.1 mmol/L
-- TC(总胆固醇): 2.8-5.9 mmol/L
+- GLU: 80-120 mmol/L
+- TC(总胆固醇): 100-250 mmol/L
 
 【分析要求】
 1. 逐项分析各指标是否在正常范围内
@@ -205,19 +244,62 @@ def build_ai_prompt(record, gender):
     return prompt
 
 
-def call_ai_api(prompt):
-    """调用AI API进行分析"""
+def call_ai_api_stream(prompt, callback):
+    """流式调用AI API进行分析"""
     try:
+        api_request = {
+            "model": Config.AI_MODEL,
+            "messages": [{"role": "user", "content": prompt}],
+            "stream": True
+        }
+
         response = requests.post(
             Config.AI_API_URL,
             headers={
                 "Authorization": f"Bearer {Config.AI_API_KEY}",
                 "Content-Type": "application/json"
             },
-            json={
-                "model": Config.AI_MODEL,
-                "messages": [{"role": "user", "content": prompt}]
+            json=api_request,
+            timeout=120,
+            stream=True
+        )
+
+        for line in response.iter_lines():
+            if line:
+                line_text = line.decode('utf-8', errors='replace')
+                if line_text.startswith('data: '):
+                    data = line_text[6:]
+                    if data == '[DONE]':
+                        break
+                    try:
+                        import json
+                        chunk = json.loads(data)
+                        if 'choices' in chunk and len(chunk['choices']) > 0:
+                            delta = chunk['choices'][0].get('delta', {})
+                            content = delta.get('content', '')
+                            if content:
+                                callback(content)
+                    except:
+                        pass
+    except Exception as e:
+        callback(f"AI API调用失败: {str(e)}")
+
+
+def call_ai_api(prompt):
+    """调用AI API进行分析（非流式）"""
+    try:
+        api_request = {
+            "model": Config.AI_MODEL,
+            "messages": [{"role": "user", "content": prompt}]
+        }
+
+        response = requests.post(
+            Config.AI_API_URL,
+            headers={
+                "Authorization": f"Bearer {Config.AI_API_KEY}",
+                "Content-Type": "application/json"
             },
+            json=api_request,
             timeout=60
         )
         result = response.json()
@@ -474,7 +556,9 @@ def poll_data():
 
 @app.route('/api/record/<identity_code>', methods=['GET'])
 def get_record(identity_code):
+    print(f"[DEBUG] /api/record/{identity_code} called")
     record = BloodRecord.query.filter_by(identity_code=identity_code).first()
+    print(f"[DEBUG] record found: {record is not None}")
 
     if not record:
         return jsonify({'success': False, 'message': '未找到该身份码的记录'})
@@ -486,6 +570,29 @@ def get_record(identity_code):
         'record': record.to_dict(),
         'reference': reference
     })
+
+
+@app.route('/record-detail/<int:record_id>')
+def record_detail_page(record_id):
+    """记录详情页面 - 已弃用，使用前端弹窗"""
+    record = BloodRecord.query.get(record_id)
+
+    if not record:
+        return "记录不存在", 404
+
+    return render_template('record_detail.html', record=record)
+
+
+# 临时保留旧页面用于兼容
+@app.route('/record-detail-page/<int:record_id>')
+def record_detail_page_old(record_id):
+    """记录详情页面"""
+    record = BloodRecord.query.get(record_id)
+
+    if not record:
+        return "记录不存在", 404
+
+    return render_template('record_detail.html', record=record)
 
 
 @app.route('/api/ai-analyze', methods=['POST'])
@@ -507,6 +614,84 @@ def ai_analyze():
         'success': True,
         'analysis': analysis
     })
+
+
+@app.route('/api/ai-analyze-stream', methods=['POST'])
+def ai_analyze_stream():
+    """流式AI分析"""
+    from flask import Response
+    import json
+
+    data = request.get_json()
+    identity_code = data.get('identity_code')
+
+    record = BloodRecord.query.filter_by(identity_code=identity_code).first()
+
+    if not record:
+        return jsonify({'success': False, 'message': '未找到该身份码的记录'})
+
+    gender = record.user_gender or 'male'
+    prompt = build_ai_prompt(record.to_dict(), gender)
+
+    def generate():
+        try:
+            api_request = {
+                "model": Config.AI_MODEL,
+                "messages": [{"role": "user", "content": prompt}],
+                "stream": True
+            }
+
+            response = requests.post(
+                Config.AI_API_URL,
+                headers={
+                    "Authorization": f"Bearer {Config.AI_API_KEY}",
+                    "Content-Type": "application/json"
+                },
+                json=api_request,
+                timeout=120,
+                stream=True
+            )
+
+            # 读取原始内容并按行处理
+            content = b''
+            for chunk in response.iter_content(chunk_size=1024):
+                content += chunk
+                lines = content.decode('utf-8', errors='replace').split('\n')
+                content = lines[-1].encode('utf-8') if len(lines) > 1 else b''
+
+                for line in lines[:-1]:
+                    line = line.strip()
+                    if not line:
+                        continue
+                    if line.startswith('data: '):
+                        data_str = line[6:]
+                        if data_str == '[DONE]':
+                            yield f"data: {json.dumps({'done': True})}\n\n"
+                            return
+                        try:
+                            chunk_data = json.loads(data_str)
+                            if 'choices' in chunk_data and len(chunk_data['choices']) > 0:
+                                delta = chunk_data['choices'][0].get('delta', {})
+                                content_text = delta.get('content', '')
+                                if content_text:
+                                    yield f"data: {json.dumps({'content': content_text})}\n\n"
+                        except:
+                            pass
+
+            # 确保发送完成信号
+            yield f"data: {json.dumps({'done': True})}\n\n"
+
+        except Exception as e:
+            yield f"data: {json.dumps({'error': str(e)})}\n\n"
+
+    return Response(
+        generate(),
+        mimetype='text/event-stream',
+        headers={
+            'Cache-Control': 'no-cache',
+            'X-Accel-Buffering': 'no'
+        }
+    )
 
 
 @app.route('/api/medical-assistant', methods=['POST'])
@@ -556,16 +741,19 @@ def medical_assistant():
     messages.append({"role": "user", "content": question})
 
     try:
+        # 构建API请求
+        api_request = {
+            "model": Config.AI_MODEL,
+            "messages": messages
+        }
+
         response = requests.post(
             Config.AI_API_URL,
             headers={
                 "Authorization": f"Bearer {Config.AI_API_KEY}",
                 "Content-Type": "application/json"
             },
-            json={
-                "model": Config.AI_MODEL,
-                "messages": messages
-            },
+            json=api_request,
             timeout=60
         )
         result = response.json()
@@ -578,6 +766,116 @@ def medical_assistant():
         return jsonify({'success': False, 'message': 'AI响应解析失败'})
     except Exception as e:
         return jsonify({'success': False, 'message': f'AI服务调用失败: {str(e)}'})
+
+
+@app.route('/api/medical-assistant-stream', methods=['POST'])
+def medical_assistant_stream():
+    """流式医疗智能助手问答"""
+    from flask import Response
+    import json
+
+    data = request.get_json()
+    question = data.get('question', '')
+    history = data.get('history', [])
+
+    if not question:
+        return jsonify({'success': False, 'message': '请输入问题'})
+
+    system_prompt = """你是一位专业、友善的全科医疗健康顾问。你的职责是：
+
+1. 全科医疗咨询：解答各种常见疾病的症状、原因、预防等问题
+2. 用药指导：提供药品使用方法、注意事项、相互作用等咨询
+3. 检查指标解读：帮助理解各种体检报告、化验单、检查结果
+4. 健康生活方式：提供饮食营养、运动健身、作息调整等建议
+5. 心理健康支持：倾听压力、焦虑等问题，提供疏导建议
+6. 急救知识科普：分享日常突发情况的应急处理方法
+7. 预防保健指导：提供季节性疾病预防、疫苗接种等建议
+
+涵盖但不限于以下常见场景：
+- 内科：感冒发烧、咳嗽哮喘、胃肠不适、头痛失眠、血压血糖等
+- 外科：外伤处理、疼痛缓解、术后护理等
+- 儿科：儿童常见疾病、生长发育、疫苗接种等
+- 妇科：月经不调、孕期保健、妇科炎症等
+- 皮肤科：皮疹湿疹、痤疮过敏等
+- 五官科：眼耳口鼻喉常见问题
+- 骨科：关节疼痛、骨质疏松、颈椎腰椎等
+
+重要提示：
+- 你的建议仅供参考，不能替代专业医生的诊断和治疗
+- 如果用户询问具体疾病诊断或治疗方案，请建议他们及时就医
+- 遇到紧急情况请提醒用户立即拨打急救电话
+- 回答要专业、清晰、易懂，用中文回复
+- 如果问题不明确，可以请求用户补充更多信息"""
+
+    messages = [{"role": "system", "content": system_prompt}]
+
+    for msg in history[-10:]:
+        messages.append({
+            "role": msg.get("role", "user"),
+            "content": msg.get("content", "")
+        })
+
+    messages.append({"role": "user", "content": question})
+
+    def generate():
+        try:
+            api_request = {
+                "model": Config.AI_MODEL,
+                "messages": messages,
+                "stream": True
+            }
+
+            response = requests.post(
+                Config.AI_API_URL,
+                headers={
+                    "Authorization": f"Bearer {Config.AI_API_KEY}",
+                    "Content-Type": "application/json"
+                },
+                json=api_request,
+                timeout=120,
+                stream=True
+            )
+
+            # 读取原始内容并按行处理
+            content = b''
+            for chunk in response.iter_content(chunk_size=1024):
+                content += chunk
+                lines = content.decode('utf-8', errors='replace').split('\n')
+                content = lines[-1].encode('utf-8') if len(lines) > 1 else b''
+
+                for line in lines[:-1]:
+                    line = line.strip()
+                    if not line:
+                        continue
+                    if line.startswith('data: '):
+                        data_str = line[6:]
+                        if data_str == '[DONE]':
+                            yield f"data: {json.dumps({'done': True})}\n\n"
+                            return
+                        try:
+                            chunk_data = json.loads(data_str)
+                            if 'choices' in chunk_data and len(chunk_data['choices']) > 0:
+                                delta = chunk_data['choices'][0].get('delta', {})
+                                content_text = delta.get('content', '')
+                                if content_text:
+                                    yield f"data: {json.dumps({'content': content_text})}\n\n"
+                        except:
+                            pass
+
+            # 确保发送完成信号
+            yield f"data: {json.dumps({'done': True})}\n\n"
+
+        except Exception as e:
+            yield f"data: {json.dumps({'error': str(e)})}\n\n"
+
+    return Response(
+        generate(),
+        mimetype='text/event-stream',
+        headers={
+            'Cache-Control': 'no-cache',
+            'X-Accel-Buffering': 'no'
+        }
+    )
 
 
 @app.route('/api/current-user', methods=['GET'])
@@ -598,14 +896,37 @@ def current_user():
 @app.route('/api/records', methods=['GET'])
 def get_records():
     """获取当前用户的历史记录"""
+    print(f"[DEBUG] /api/records called, session user_id: {session.get('user_id')}")
     if 'user_id' not in session:
+        print("[DEBUG] No user_id in session, returning empty")
         return jsonify([])
 
     records = BloodRecord.query.filter_by(user_id=session['user_id']).order_by(
         BloodRecord.created_at.desc()
     ).limit(50).all()
+    print(f"[DEBUG] Found {len(records)} records for user_id {session.get('user_id')}")
 
     return jsonify([r.to_dict() for r in records])
+
+
+
+
+@app.route('/api/records/<int:record_id>', methods=['GET'])
+def get_record_by_id(record_id):
+    """根据记录ID获取详情"""
+    record = BloodRecord.query.get(record_id)
+
+    if not record:
+        return jsonify({'success': False, 'message': '未找到该记录'})
+
+    gender = record.user_gender or 'male'
+    reference = get_blood_reference(gender)
+
+    return jsonify({
+        'success': True,
+        'record': record.to_dict(),
+        'reference': reference
+    })
 
 
 if __name__ == '__main__':

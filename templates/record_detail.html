@@ -1,0 +1,385 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>检测详情 - 智能血液采样与检测系统</title>
+    <link rel="stylesheet" href="/static/css/style.css">
+    <style>
+        body {
+            background: #f5f7fa;
+            min-height: 100vh;
+            margin: 0;
+            padding: 20px;
+        }
+        .detail-container {
+            max-width: 900px;
+            margin: 0 auto;
+            background: white;
+            border-radius: 12px;
+            padding: 30px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+        }
+        .detail-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 25px;
+            padding-bottom: 15px;
+            border-bottom: 2px solid #eee;
+        }
+        .detail-header h2 {
+            margin: 0;
+            color: #333;
+        }
+        .btn-close {
+            background: #666;
+            color: white;
+            border: none;
+            padding: 10px 20px;
+            border-radius: 8px;
+            cursor: pointer;
+            font-size: 14px;
+        }
+        .btn-close:hover {
+            background: #555;
+        }
+        .user-info-box {
+            background: #f8f9fa;
+            padding: 15px;
+            border-radius: 8px;
+            margin-bottom: 20px;
+            color: #666;
+        }
+        .result-layout {
+            display: grid;
+            grid-template-columns: 1fr 1fr 250px;
+            gap: 20px;
+        }
+        .result-data-item {
+            display: flex;
+            justify-content: space-between;
+            padding: 12px 15px;
+            background: white;
+            border-radius: 8px;
+            margin-bottom: 10px;
+            border: 1px solid #eee;
+        }
+        .result-data-item .label {
+            color: #666;
+            font-weight: 500;
+        }
+        .result-data-item .value {
+            font-weight: 700;
+            color: #333;
+        }
+        .result-data-item.abnormal {
+            background: #fff5f5;
+            border-left: 4px solid #dc3545;
+        }
+        .result-data-item.abnormal .value {
+            color: #dc3545;
+        }
+        .result-data-item.normal {
+            background: #f0fff4;
+            border-left: 4px solid #28a745;
+        }
+        .result-data-item.normal .value {
+            color: #28a745;
+        }
+        .radar-container {
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 280px;
+        }
+        .reference-item {
+            background: white;
+            padding: 12px 15px;
+            border-radius: 8px;
+            margin-bottom: 10px;
+            border: 1px solid #eee;
+        }
+        .reference-item .name {
+            font-weight: 600;
+            color: #333;
+            margin-bottom: 4px;
+        }
+        .reference-item .range {
+            color: #888;
+            font-size: 13px;
+        }
+        .ai-section {
+            margin-top: 25px;
+            padding-top: 20px;
+            border-top: 2px solid #eee;
+        }
+        .section-title {
+            font-size: 16px;
+            font-weight: 600;
+            color: #333;
+            margin-bottom: 15px;
+        }
+        .ai-content {
+            background: #f8f9fa;
+            padding: 20px;
+            border-radius: 10px;
+            line-height: 1.9;
+            color: #333;
+            white-space: pre-wrap;
+            max-height: 300px;
+            overflow-y: auto;
+            margin-top: 15px;
+            display: none;
+        }
+        .btn-analyze {
+            background: linear-gradient(135deg, #9b59b6 0%, #8e44ad 100%);
+            color: white;
+            border: none;
+            padding: 12px 30px;
+            border-radius: 8px;
+            cursor: pointer;
+            font-size: 14px;
+        }
+        .btn-analyze:disabled {
+            background: #ccc;
+        }
+        .analyzing {
+            display: inline-block;
+            width: 20px;
+            height: 20px;
+            border: 3px solid rgba(255,255,255,.3);
+            border-top-color: white;
+            border-radius: 50%;
+            animation: spin 1s linear infinite;
+            margin-right: 8px;
+            vertical-align: middle;
+        }
+        @keyframes spin {
+            to { transform: rotate(360deg); }
+        }
+    </style>
+</head>
+<body>
+    <div class="detail-container">
+        <div class="detail-header">
+            <h2>血液检测详情</h2>
+            <button class="btn-close" onclick="window.close()">关闭</button>
+        </div>
+
+        <div class="user-info-box">
+            <strong>姓名:</strong> {{ record.user_name or '未知' }} &nbsp;&nbsp;
+            <strong>性别:</strong> {{ '男' if record.user_gender == 'male' else '女' }} &nbsp;&nbsp;
+            <strong>年龄:</strong> {{ record.user_age or '未知' }} &nbsp;&nbsp;
+            <strong>上传时间:</strong> {{ record.created_at.strftime('%Y-%m-%d %H:%M:%S') if record.created_at else '' }}
+        </div>
+
+        <div class="result-layout">
+            <div class="result-section">
+                <div class="section-title">血液检测数据</div>
+                <div id="rbcItem" class="result-data-item">
+                    <span class="label">红细胞计数 (RBC)</span>
+                    <span class="value">{{ "%.2f"|format(record.rbc) }} ×10¹²/L</span>
+                </div>
+                <div id="wbcItem" class="result-data-item">
+                    <span class="label">白细胞计数 (WBC)</span>
+                    <span class="value">{{ "%.2f"|format(record.wbc) }} ×10⁹/L</span>
+                </div>
+                <div id="pltItem" class="result-data-item">
+                    <span class="label">血小板计数 (PLT)</span>
+                    <span class="value">{{ "%.2f"|format(record.plt) }} ×10⁹/L</span>
+                </div>
+                <div id="gluItem" class="result-data-item">
+                    <span class="label">血糖 (GLU)</span>
+                    <span class="value">{{ "%.2f"|format(record.glu) }} mmol/L</span>
+                </div>
+                <div id="blItem" class="result-data-item">
+                    <span class="label">总胆固醇 (TC)</span>
+                    <span class="value">{{ "%.2f"|format(record.bl) }} mmol/L</span>
+                </div>
+            </div>
+
+            <div class="result-section">
+                <div class="section-title">指标雷达图</div>
+                <div class="radar-container">
+                    <canvas id="radarCanvas" width="280" height="280"></canvas>
+                </div>
+            </div>
+
+            <div class="result-section">
+                <div class="section-title">参考指标</div>
+                <div class="reference-item">
+                    <div class="name">红细胞 (RBC)</div>
+                    <div class="range">男: (4.0~5.5)×10¹²/L<br>女: (3.5~5.0)×10¹²/L</div>
+                </div>
+                <div class="reference-item">
+                    <div class="name">白细胞 (WBC)</div>
+                    <div class="range">(4.0~10.0)×10⁹/L</div>
+                </div>
+                <div class="reference-item">
+                    <div class="name">血小板 (PLT)</div>
+                    <div class="range">(100~300)×10⁹/L</div>
+                </div>
+                <div class="reference-item">
+                    <div class="name">血糖 (GLU)</div>
+                    <div class="range">80~120 mmol/L</div>
+                </div>
+                <div class="reference-item">
+                    <div class="name">总胆固醇 (TC)</div>
+                    <div class="range">100~250 mmol/L</div>
+                </div>
+            </div>
+        </div>
+
+        <div class="ai-section">
+            <div class="section-title">AI 健康分析报告</div>
+            <button id="analyzeBtn" class="btn-analyze" onclick="handleAIAnalyze()">
+                开始AI分析
+            </button>
+            <div id="aiContent" class="ai-content"></div>
+        </div>
+    </div>
+
+    <script>
+        const recordData = {{ record.to_dict() | tojson | safe }};
+        const gender = recordData.user_gender || 'male';
+
+        // 参考范围
+        const reference = gender === 'male'
+            ? { rbc: [4.0, 5.5], wbc: [4.0, 10.0], plt: [100, 300], glu: [80, 120], bl: [100, 250] }
+            : { rbc: [3.5, 5.0], wbc: [4.0, 10.0], plt: [100, 300], glu: [80, 120], bl: [100, 250] };
+
+        function isAbnormal(value, range) {
+            return value < range[0] || value > range[1];
+        }
+
+        // 初始化时标注异常项
+        ['rbc', 'wbc', 'plt', 'glu', 'bl'].forEach(key => {
+            const el = document.getElementById(key + 'Item');
+            if (isAbnormal(recordData[key], reference[key])) {
+                el.classList.add('abnormal');
+                el.classList.remove('normal');
+            } else {
+                el.classList.add('normal');
+                el.classList.remove('abnormal');
+            }
+        });
+
+        // 绘制雷达图
+        function updateRadarChart() {
+            const canvas = document.getElementById('radarCanvas');
+            const ctx = canvas.getContext('2d');
+            const labels = ['红细胞', '白细胞', '血小板', '血糖', '总胆固醇'];
+
+            const maxValues = [6, 15, 10, 10, 7];
+            const rawValues = [recordData.rbc, recordData.wbc, recordData.plt / 30, recordData.glu, recordData.bl];
+            const values = rawValues.map((v, i) => Math.min(v / maxValues[i], 1));
+
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+            const centerX = canvas.width / 2;
+            const centerY = canvas.height / 2;
+            const radius = Math.min(centerX, centerY) - 50;
+
+            // 绘制背景五边形
+            ctx.strokeStyle = '#e0e0e0';
+            ctx.lineWidth = 1;
+            for (let i = 1; i <= 5; i++) {
+                const r = radius * i / 5;
+                ctx.beginPath();
+                for (let j = 0; j < 5; j++) {
+                    const angle = (Math.PI * 2 * j / 5) - Math.PI / 2;
+                    const x = centerX + r * Math.cos(angle);
+                    const y = centerY + r * Math.sin(angle);
+                    if (j === 0) ctx.moveTo(x, y);
+                    else ctx.lineTo(x, y);
+                }
+                ctx.closePath();
+                ctx.stroke();
+            }
+
+            // 绘制轴线
+            ctx.strokeStyle = '#ccc';
+            for (let i = 0; i < 5; i++) {
+                const angle = (Math.PI * 2 * i / 5) - Math.PI / 2;
+                ctx.beginPath();
+                ctx.moveTo(centerX, centerY);
+                ctx.lineTo(centerX + radius * Math.cos(angle), centerY + radius * Math.sin(angle));
+                ctx.stroke();
+            }
+
+            // 绘制标签
+            ctx.fillStyle = '#333';
+            ctx.font = '12px Microsoft YaHei';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            for (let i = 0; i < 5; i++) {
+                const angle = (Math.PI * 2 * i / 5) - Math.PI / 2;
+                const x = centerX + (radius + 25) * Math.cos(angle);
+                const y = centerY + (radius + 25) * Math.sin(angle);
+                ctx.fillText(labels[i], x, y);
+            }
+
+            // 绘制数据区域
+            ctx.fillStyle = 'rgba(102, 126, 234, 0.25)';
+            ctx.strokeStyle = '#667eea';
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            for (let i = 0; i < 5; i++) {
+                const angle = (Math.PI * 2 * i / 5) - Math.PI / 2;
+                const x = centerX + radius * values[i] * Math.cos(angle);
+                const y = centerY + radius * values[i] * Math.sin(angle);
+                if (i === 0) ctx.moveTo(x, y);
+                else ctx.lineTo(x, y);
+            }
+            ctx.closePath();
+            ctx.fill();
+            ctx.stroke();
+
+            // 绘制数据点
+            ctx.fillStyle = '#667eea';
+            for (let i = 0; i < 5; i++) {
+                const angle = (Math.PI * 2 * i / 5) - Math.PI / 2;
+                const x = centerX + radius * values[i] * Math.cos(angle);
+                const y = centerY + radius * values[i] * Math.sin(angle);
+                ctx.beginPath();
+                ctx.arc(x, y, 5, 0, Math.PI * 2);
+                ctx.fill();
+            }
+        }
+
+        updateRadarChart();
+
+        // AI分析
+        async function handleAIAnalyze() {
+            const analyzeBtn = document.getElementById('analyzeBtn');
+            const aiContent = document.getElementById('aiContent');
+
+            analyzeBtn.disabled = true;
+            analyzeBtn.innerHTML = '<span class="analyzing"></span>AI分析中...';
+            aiContent.style.display = 'block';
+            aiContent.textContent = '正在分析您的血液检测数据，请稍候...';
+
+            try {
+                const result = await fetch('/api/ai-analyze', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    credentials: 'include',
+                    body: JSON.stringify({ identity_code: recordData.identity_code })
+                }).then(res => res.json());
+
+                if (result.success) {
+                    aiContent.textContent = result.analysis;
+                } else {
+                    aiContent.textContent = '分析失败: ' + result.message;
+                }
+            } catch (e) {
+                aiContent.textContent = '分析请求失败';
+            }
+
+            analyzeBtn.disabled = false;
+            analyzeBtn.innerHTML = '重新分析';
+        }
+    </script>
+</body>
+</html>
